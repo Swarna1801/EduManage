@@ -7,7 +7,22 @@ const parent = require("../controllers/parentController");
 const exam = require("../controllers/examController");
 const superUser = require("../controllers/superController");
 const invite = require("../controllers/inviteController");
+const ai = require("../controllers/aiController");
 const { protect, authorize } = require("../middleware/auth");
+
+// AI Chatbot
+router.get(
+  "/ai/students",
+  protect,
+  authorize("principal", "teacher", "parent"),
+  ai.students
+);
+router.post(
+  "/ai/chat",
+  protect,
+  authorize("super_user", "principal", "teacher", "parent"),
+  ai.chat
+);
 
 // Auth
 router.post("/auth/register", auth.register);
@@ -65,6 +80,8 @@ router.post("/teacher/notify-fee", protect, authorize("teacher"), teacher.notify
 router.post("/teacher/present", protect, authorize("teacher"), teacher.markSelfPresent);
 router.post("/teacher/leave", protect, authorize("teacher"), teacher.applyLeave);
 router.post("/teacher/attendance", protect, authorize("teacher"), teacher.markAttendance);
+router.patch("/teacher/attendance/:student_id", protect, authorize("teacher"), teacher.editAttendance);
+router.get("/teacher/attendance/monthly", protect, authorize("teacher"), teacher.getMonthlyStudentAttendance);
 router.post("/teacher/marks", protect, authorize("teacher"), teacher.uploadMarks);
 router.get("/teacher/student-marks/:student_id", protect, authorize("teacher"), teacher.getStudentMarks);
 router.get("/teacher/attendance/:student_id", protect, authorize("teacher"), teacher.getStudentAttendance);

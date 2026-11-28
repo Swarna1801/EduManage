@@ -2,6 +2,7 @@ import React from "react";
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import DashboardLayout from "./components/layout/DashboardLayout";
+import { AIChatProvider } from "./components/ai/AIChatWidget";
 
 import Landing from "./pages/Landing";
 import Login from "./pages/Login";
@@ -59,44 +60,46 @@ export default function App() {
   return (
     <AuthProvider>
       <Router>
-        <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/super-login" element={<SuperLogin />} />
-          <Route path="/invite/teacher/:token" element={<TeacherInviteForm />} />
-          <Route path="/invite/parent/:token" element={<ParentInviteForm />} />
-          <Route path="/payment" element={<Payment />} />
-          <Route path="/dashboard/principal" element={<PrivateRoute role="principal"><PrincipalDashboard /></PrivateRoute>} />
-          <Route path="/dashboard/principal/students" element={<PrivateRoute role="principal"><ManageStudents /></PrivateRoute>} />
-          <Route path="/dashboard/principal/teachers" element={<PrivateRoute role="principal"><ManageTeachers /></PrivateRoute>} />
-          <Route path="/dashboard/principal/attendance" element={<PrivateRoute role="principal"><PrincipalAttendance /></PrivateRoute>} />
-          <Route path="/dashboard/principal/marks" element={<PrivateRoute role="principal"><PrincipalMarks /></PrivateRoute>} />
-          <Route path="/dashboard/principal/fees" element={<PrivateRoute role="principal"><PrincipalFees /></PrivateRoute>} />
-          <Route path="/dashboard/principal/boardroom" element={<PrivateRoute role="principal"><BoardRoom /></PrivateRoute>} />
-          <Route path="/dashboard/principal/analytics" element={<PrivateRoute role="principal"><Analytics /></PrivateRoute>} />
-          <Route path="/dashboard/principal/notifications" element={<PrivateRoute role="principal"><PrincipalNotifications /></PrivateRoute>} />
-          <Route path="/dashboard/teacher" element={<PrivateRoute role="teacher"><TeacherDashboard /></PrivateRoute>} />
-          <Route path="/dashboard/teacher/attendance" element={<PrivateRoute role="teacher"><MarkAttendance /></PrivateRoute>} />
-          <Route path="/dashboard/teacher/marks" element={<PrivateRoute role="teacher"><UploadMarks /></PrivateRoute>} />
-          <Route path="/dashboard/teacher/students" element={<PrivateRoute role="teacher"><TeacherStudents /></PrivateRoute>} />
-          <Route path="/dashboard/teacher/timetable" element={<PrivateRoute role="teacher"><TeacherTimetable /></PrivateRoute>} />
-          <Route path="/dashboard/teacher/leave-status" element={<PrivateRoute role="teacher"><TeacherLeaveStatus /></PrivateRoute>} />
-          <Route path="/dashboard/teacher/chat" element={<PrivateRoute role="teacher"><TeacherChat /></PrivateRoute>} />
-          <Route path="/dashboard/teacher/notifications" element={<PrivateRoute role="teacher"><TeacherNotifications /></PrivateRoute>} />
-          <Route path="/dashboard/parent" element={<PrivateRoute role="parent"><ParentDashboard /></PrivateRoute>} />
-          <Route path="/dashboard/parent/student-details" element={<PrivateRoute role="parent"><ParentStudentDetails /></PrivateRoute>} />
-          <Route path="/dashboard/parent/marks" element={<PrivateRoute role="parent"><ParentMarks /></PrivateRoute>} />
-          <Route path="/dashboard/parent/attendance" element={<PrivateRoute role="parent"><ParentAttendance /></PrivateRoute>} />
-          <Route path="/dashboard/parent/fees" element={<PrivateRoute role="parent"><ParentFees /></PrivateRoute>} />
-          <Route path="/dashboard/parent/timetable" element={<PrivateRoute role="parent"><ParentTimetable /></PrivateRoute>} />
-          <Route path="/dashboard/parent/leave-status" element={<PrivateRoute role="parent"><ParentLeaveStatus /></PrivateRoute>} />
-          <Route path="/dashboard/parent/chat" element={<PrivateRoute role="parent"><ParentChat /></PrivateRoute>} />
-          <Route path="/dashboard/parent/notifications" element={<PrivateRoute role="parent"><ParentNotifications /></PrivateRoute>} />
-          <Route path="/dashboard/super" element={<PrivateRoute role="super_user"><SuperDashboard /></PrivateRoute>} />
-          <Route path="/dashboard/super/schools" element={<PrivateRoute role="super_user"><SuperDashboard /></PrivateRoute>} />
-          <Route path="/dashboard/super/notifications" element={<PrivateRoute role="super_user"><SuperDashboard /></PrivateRoute>} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
+        <AIChatProvider>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/super-login" element={<SuperLogin />} />
+            <Route path="/invite/teacher/:token" element={<TeacherInviteForm />} />
+            <Route path="/invite/parent/:token" element={<ParentInviteForm />} />
+            <Route path="/payment" element={<Payment />} />
+            <Route path="/dashboard/principal" element={<PrivateRoute role="principal"><PrincipalDashboard /></PrivateRoute>} />
+            <Route path="/dashboard/principal/students" element={<PrivateRoute role="principal"><ManageStudents /></PrivateRoute>} />
+            <Route path="/dashboard/principal/teachers" element={<PrivateRoute role="principal"><ManageTeachers /></PrivateRoute>} />
+            <Route path="/dashboard/principal/attendance" element={<PrivateRoute role="principal"><PrincipalAttendance /></PrivateRoute>} />
+            <Route path="/dashboard/principal/marks" element={<PrivateRoute role="principal"><PrincipalMarks /></PrivateRoute>} />
+            <Route path="/dashboard/principal/fees" element={<PrivateRoute role="principal"><PrincipalFees /></PrivateRoute>} />
+            <Route path="/dashboard/principal/boardroom" element={<PrivateRoute role="principal"><BoardRoom /></PrivateRoute>} />
+            <Route path="/dashboard/principal/analytics" element={<PrivateRoute role="principal"><Analytics /></PrivateRoute>} />
+            <Route path="/dashboard/principal/notifications" element={<PrivateRoute role="principal"><PrincipalNotifications /></PrivateRoute>} />
+            <Route path="/dashboard/teacher" element={<PrivateRoute role="teacher"><TeacherDashboard /></PrivateRoute>} />
+            <Route path="/dashboard/teacher/attendance" element={<PrivateRoute role="teacher"><MarkAttendance /></PrivateRoute>} />
+            <Route path="/dashboard/teacher/marks" element={<PrivateRoute role="teacher"><UploadMarks /></PrivateRoute>} />
+            <Route path="/dashboard/teacher/students" element={<PrivateRoute role="teacher"><TeacherStudents /></PrivateRoute>} />
+            <Route path="/dashboard/teacher/timetable" element={<PrivateRoute role="teacher"><TeacherTimetable /></PrivateRoute>} />
+            <Route path="/dashboard/teacher/leave-status" element={<PrivateRoute role="teacher"><TeacherLeaveStatus /></PrivateRoute>} />
+            <Route path="/dashboard/teacher/chat" element={<PrivateRoute role="teacher"><TeacherChat /></PrivateRoute>} />
+            <Route path="/dashboard/teacher/notifications" element={<PrivateRoute role="teacher"><TeacherNotifications /></PrivateRoute>} />
+            <Route path="/dashboard/parent" element={<PrivateRoute role="parent"><ParentDashboard /></PrivateRoute>} />
+            <Route path="/dashboard/parent/student-details" element={<PrivateRoute role="parent"><ParentStudentDetails /></PrivateRoute>} />
+            <Route path="/dashboard/parent/marks" element={<PrivateRoute role="parent"><ParentMarks /></PrivateRoute>} />
+            <Route path="/dashboard/parent/attendance" element={<PrivateRoute role="parent"><ParentAttendance /></PrivateRoute>} />
+            <Route path="/dashboard/parent/fees" element={<PrivateRoute role="parent"><ParentFees /></PrivateRoute>} />
+            <Route path="/dashboard/parent/timetable" element={<PrivateRoute role="parent"><ParentTimetable /></PrivateRoute>} />
+            <Route path="/dashboard/parent/leave-status" element={<PrivateRoute role="parent"><ParentLeaveStatus /></PrivateRoute>} />
+            <Route path="/dashboard/parent/chat" element={<PrivateRoute role="parent"><ParentChat /></PrivateRoute>} />
+            <Route path="/dashboard/parent/notifications" element={<PrivateRoute role="parent"><ParentNotifications /></PrivateRoute>} />
+            <Route path="/dashboard/super" element={<PrivateRoute role="super_user"><SuperDashboard /></PrivateRoute>} />
+            <Route path="/dashboard/super/schools" element={<PrivateRoute role="super_user"><SuperDashboard /></PrivateRoute>} />
+            <Route path="/dashboard/super/notifications" element={<PrivateRoute role="super_user"><SuperDashboard /></PrivateRoute>} />
+            <Route path="*" element={<Navigate to="/" />} />
+          </Routes>
+        </AIChatProvider>
       </Router>
     </AuthProvider>
   );

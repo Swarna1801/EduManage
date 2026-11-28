@@ -6,9 +6,13 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "seed:basic-demo": "node scripts/seedBasicDemo.js",
-    "seed:premium-clone": "node scripts/cloneBasicToPremium.js"
+    "seed:premium-clone": "node scripts/cloneBasicToPremium.js",
+    "test:attendance-stage1": "node --test test/attendanceStage1.test.js",
+    "test:attendance-stage2": "node --test test/attendanceStage1.test.js test/attendanceStage2.test.js",
+    "test:attendance-stage21": "node --test test/attendanceStage1.test.js test/attendanceStage2.test.js test/attendanceStage21.test.js"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.0.3",

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import PlanBadge from "../PlanBadge";
+import AIChatWidget from "../ai/AIChatWidget";
 import API from "../../utils/api";
 import { countUnreadChatThreads } from "../../lib/utils";
 import {
@@ -521,6 +522,7 @@ export default function DashboardLayout({ children }) {
           </div>
         </main>
       </div>
+      <AIChatWidget />
     </div>
   );
 }

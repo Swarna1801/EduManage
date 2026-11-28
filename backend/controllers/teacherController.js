@@ -11,8 +11,44 @@ const School = require("../models/School");
 const ChatMessage = require("../models/ChatMessage");
 const ClassTimetable = require("../models/ClassTimetable");
 const TeacherTimetable = require("../models/TeacherTimetable");
-const { Op } = require("sequelize");
+const { Op, UniqueConstraintError } = require("sequelize");
 const bcrypt = require("bcryptjs");
+const sequelize = require("../config/db");
+const {
+  AttendanceContractError,
+  validateInitialMarking,
+  validateEditMarking,
+  validateMonthlyQuery,
+  canTeacherManageStudent,
+  buildMonthlyAttendance,
+} = require("../services/attendanceContract");
+const DUPLICATE_ATTENDANCE_MESSAGE = "Attendance has already been marked for this student on this date.";
+const ATTENDANCE_SAVE_ERROR_MESSAGE = "Unable to save attendance right now.";
+
+const isDuplicateAttendanceError = (error) => {
+  const pending = [error];
+  const visited = new Set();
+
+  while (pending.length) {
+    const candidate = pending.pop();
+    if (!candidate || typeof candidate !== "object" || visited.has(candidate)) continue;
+    visited.add(candidate);
+
+    if (
+      candidate instanceof UniqueConstraintError
+      || candidate.name === "SequelizeUniqueConstraintError"
+      || candidate.code === "ER_DUP_ENTRY"
+      || Number(candidate.errno) === 1062
+    ) {
+      return true;
+    }
+
+    pending.push(candidate.original, candidate.parent);
+  }
+
+  return false;
+};
+
 const generateStudentId = () => "STU-" + Math.floor(1000 + Math.random() * 9000);
 const generateUserId = (role) => role.toUpperCase().slice(0, 3) + "-" + Math.floor(1000 + Math.random() * 9000);
 
@@ -902,48 +938,114 @@ exports.reviewStudentLeave = async (req, res) => {
 
 exports.markAttendance = async (req, res) => {
   try {
-    const { records, date } = req.body;
+    let payload;
+    try {
+      payload = validateInitialMarking(req.body);
+    } catch (err) {
+      if (err instanceof AttendanceContractError) {
+        return res.status(err.statusCode).json({ message: err.message });
+      }
+      throw err;
+    }
+
+    const { records, date: attDate } = payload;
     const sid = req.user.school_id;
-    const attDate = date || new Date().toISOString().split("T")[0];
     const teacher = await User.findOne({ where: { id: req.user.id } });
     const teacherRoleLabel = getTeacherRoleLabel(teacher);
+    const classTeacherAssignment = getTeacherClassTeacherAssignment(teacher);
     const studentIds = records.map((record) => record.student_id);
+    if (new Set(studentIds).size !== studentIds.length) {
+      return res.status(400).json({ message: "Duplicate student_id values are not allowed in one attendance request" });
+    }
+
     const students = studentIds.length ? await Student.findAll({ where: { id: studentIds, school_id: sid } }) : [];
     const studentMap = Object.fromEntries(students.map((student) => [student.id, student]));
 
-    for (const r of records) {
-      const [att, created] = await Attendance.findOrCreate({
-        where: { student_id: r.student_id, date: attDate, school_id: sid },
-        defaults: { status: r.status, marked_by: req.user.id },
-      });
-      if (!created) await att.update({ status: r.status });
+    if (students.length !== records.length) {
+      return res.status(403).json({ message: "One or more students are not authorized for this teacher" });
+    }
 
+    for (const r of records) {
       const student = studentMap[r.student_id];
-      if (student?.parent_id) {
-        await createUserNotification({
-          school_id: sid,
-          user_id: student.parent_id,
-          title: "Attendance updated",
-          message: `${student.name} was marked ${r.status} on ${attDate} by ${req.user.name}, ${teacherRoleLabel}.`,
-          type: r.status === "absent" || r.status === "late" ? "alert" : "info",
-          category: "attendance",
-        });
+      if (!canTeacherManageStudent({
+        teacherSchoolId: sid,
+        student,
+        classTeacherAssignment,
+      })) {
+        return res.status(403).json({ message: "One or more students are outside the teacher's authorized class or section" });
       }
     }
 
-    if (students.length) {
-      const sampleStudent = students[0];
+    const transaction = await sequelize.transaction();
+    try {
+      for (const r of records) {
+        const existing = await Attendance.findOne({
+          where: { student_id: r.student_id, school_id: sid, date: attDate },
+          transaction,
+        });
+        if (existing) {
+          await transaction.rollback();
+          return res.status(409).json({ message: DUPLICATE_ATTENDANCE_MESSAGE });
+        }
+      }
+
+      for (const r of records) {
+        await Attendance.create({
+          student_id: r.student_id,
+          school_id: sid,
+          date: attDate,
+          status: r.status,
+          marked_by: req.user.id,
+        }, { transaction });
+      }
+
+      await transaction.commit();
+    } catch (err) {
+      await transaction.rollback();
+      throw err;
+    }
+
+    for (const r of records) {
+      const student = studentMap[r.student_id];
+      if (student?.parent_id) {
+        try {
+          await createUserNotification({
+            school_id: sid,
+            user_id: student.parent_id,
+            title: "Attendance marked",
+            message: `${student.name} was marked ${r.status} on ${attDate} by ${req.user.name}, ${teacherRoleLabel}.`,
+            type: r.status === "absent" || r.status === "late" ? "alert" : "info",
+            category: "attendance",
+          });
+        } catch (err) {
+          console.error("[attendance] Parent notification delivery failed", { code: err?.code || "UNKNOWN" });
+        }
+      }
+    }
+
+    const sampleStudent = students[0];
+    try {
       await createSchoolNotification({
         school_id: sid,
         title: "Attendance marked",
-        message: `${req.user.name}, ${teacherRoleLabel}, updated attendance for Class ${sampleStudent.class}${sampleStudent.section ? " Section " + sampleStudent.section : ""} on ${attDate}.`,
+        message: `${req.user.name}, ${teacherRoleLabel}, marked attendance for Class ${sampleStudent.class}${sampleStudent.section ? " Section " + sampleStudent.section : ""} on ${attDate}.`,
         type: "info",
         category: "attendance",
       });
+    } catch (err) {
+      console.error("[attendance] School notification delivery failed", { code: err?.code || "UNKNOWN" });
     }
 
-    res.json({ message: "Attendance saved successfully" });
-  } catch (err) { res.status(500).json({ message: err.message }); }
+    res.status(201).json({ message: "Attendance saved successfully", date: attDate, records });
+  } catch (err) {
+    if (err instanceof AttendanceContractError) {
+      return res.status(err.statusCode).json({ message: err.message });
+    }
+    if (isDuplicateAttendanceError(err)) {
+      return res.status(409).json({ message: DUPLICATE_ATTENDANCE_MESSAGE });
+    }
+    return res.status(500).json({ message: ATTENDANCE_SAVE_ERROR_MESSAGE });
+  }
 };
 
 exports.uploadMarks = async (req, res) => {
@@ -992,14 +1094,147 @@ exports.uploadMarks = async (req, res) => {
 exports.getStudentAttendance = async (req, res) => {
   try {
     const { student_id } = req.params;
-    const student = await Student.findOne({ where: { id: student_id, school_id: req.user.school_id } });
+    const studentId = Number(student_id);
+    if (!Number.isInteger(studentId) || studentId <= 0) {
+      return res.status(400).json({ message: "student_id must be a positive integer" });
+    }
+
+    const sid = req.user.school_id;
+    const teacher = await User.findOne({ where: { id: req.user.id } });
+    const assignment = getTeacherClassTeacherAssignment(teacher);
+    const student = await Student.findOne({ where: { id: studentId, school_id: sid } });
     if (!student) return res.status(404).json({ message: "Student not found" });
-    const records = await Attendance.findAll({ where: { student_id, school_id: req.user.school_id }, order: [["date","DESC"]] });
+    if (!canTeacherManageStudent({
+      teacherSchoolId: sid,
+      student,
+      classTeacherAssignment: assignment,
+    })) {
+      return res.status(403).json({ message: "Student is outside the teacher's authorized class or section" });
+    }
+
+    const records = await Attendance.findAll({ where: { student_id: studentId, school_id: sid }, order: [["date","DESC"]] });
     const total = records.length;
     const present = records.filter(r => r.status === "present").length;
     const workingDays = await getWorkingDaysForStudentClass(student, req.user.school_id);
     res.json({ records, summary: { total, present, working_days: workingDays, pct: workingDays ? Math.round((present/workingDays)*100) : 0 } });
   } catch (err) { res.status(500).json({ message: err.message }); }
+};
+
+exports.editAttendance = async (req, res) => {
+  try {
+    const studentId = Number(req.params.student_id);
+    let payload;
+    try {
+      payload = validateEditMarking(req.body);
+    } catch (err) {
+      if (err instanceof AttendanceContractError) {
+        return res.status(err.statusCode).json({ message: err.message });
+      }
+      throw err;
+    }
+    if (!Number.isInteger(studentId) || studentId <= 0) {
+      return res.status(400).json({ message: "student_id must be a positive integer" });
+    }
+
+    const sid = req.user.school_id;
+    const teacher = await User.findOne({ where: { id: req.user.id } });
+    const assignment = getTeacherClassTeacherAssignment(teacher);
+    const student = await Student.findOne({ where: { id: studentId, school_id: sid } });
+    if (!canTeacherManageStudent({ teacherSchoolId: sid, student, classTeacherAssignment: assignment })) {
+      return res.status(403).json({ message: "Student is outside the teacher's authorized class or section" });
+    }
+
+    const attendance = await Attendance.findOne({
+      where: { student_id: studentId, school_id: sid, date: payload.date },
+    });
+    if (!attendance) {
+      return res.status(404).json({ message: "Attendance record not found" });
+    }
+
+    await attendance.update({
+      status: payload.status,
+      marked_by: req.user.id,
+    });
+
+    res.json({
+      message: "Attendance updated successfully",
+      record: attendance,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+exports.getMonthlyStudentAttendance = async (req, res) => {
+  try {
+    let payload;
+    try {
+      payload = validateMonthlyQuery(req.query);
+    } catch (err) {
+      if (err instanceof AttendanceContractError) {
+        return res.status(err.statusCode).json({ message: err.message });
+      }
+      throw err;
+    }
+
+    const sid = req.user.school_id;
+    const teacher = await User.findOne({ where: { id: req.user.id } });
+    const assignment = getTeacherClassTeacherAssignment(teacher);
+    const student = await Student.findOne({
+      where: { id: payload.student_id, school_id: sid },
+    });
+    if (!canTeacherManageStudent({ teacherSchoolId: sid, student, classTeacherAssignment: assignment })) {
+      return res.status(403).json({ message: "Student is outside the teacher's authorized class or section" });
+    }
+
+    const startDate = `${payload.year}-${String(payload.month).padStart(2, "0")}-01`;
+    const lastDay = new Date(Date.UTC(payload.year, payload.month, 0)).getUTCDate();
+    const endDate = `${payload.year}-${String(payload.month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+
+    const studentRecords = await Attendance.findAll({
+      where: {
+        student_id: payload.student_id,
+        school_id: sid,
+        date: { [Op.between]: [startDate, endDate] },
+      },
+      order: [["date", "ASC"]],
+    });
+
+    const classmates = await Student.findAll({
+      where: {
+        school_id: sid,
+        class: student.class,
+        ...(student.section ? { section: student.section } : {}),
+      },
+      attributes: ["id"],
+    });
+    const classStudentIds = classmates.map((item) => item.id);
+
+    const classRecords = classStudentIds.length
+      ? await Attendance.findAll({
+          where: {
+            school_id: sid,
+            student_id: { [Op.in]: classStudentIds },
+            date: { [Op.between]: [startDate, endDate] },
+          },
+          attributes: ["date"],
+          raw: true,
+        })
+      : [];
+
+    const result = buildMonthlyAttendance({
+      studentId: payload.student_id,
+      month: payload.month,
+      year: payload.year,
+      studentRecords,
+      classRecords,
+    });
+    result.denominator =
+      "Distinct dates with any attendance record for students in the selected student's school, class and section.";
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 exports.getNotifications = async (req, res) => {
