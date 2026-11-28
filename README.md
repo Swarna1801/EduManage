@@ -145,6 +145,8 @@ There are no default Super Admin credentials.
 
 Configure your own `SUPER_USER_EMAIL` and `SUPER_USER_PASSWORD` in the backend `.env` file to access the Super Admin panel.
 
+Super Login at: http://localhost:3000/super-login
+
 ## Documentation
 
 For more information about the project and its modules, check:
